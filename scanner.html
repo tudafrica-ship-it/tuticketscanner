@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TU Dublin Ticket Scanner</title>
+<style>
+  body { font-family: Arial; text-align: center; margin: 20px; }
+  #result { font-size: 2em; margin: 20px; }
+  #result.valid { color: green; }
+  #result.invalid { color: red; }
+  #fileInput { margin: 20px; }
+</style>
+</head>
+<body>
+<h1>TU Dublin Ticket Scanner</h1>
+<p>Upload CSV of ticket numbers (one per line):</p>
+<input type="file" id="fileInput" accept=".csv">
+<br>
+<div id="reader" style="width:300px;margin:auto;"></div>
+<div id="result">Scan a QR code</div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+<script>
+let validTickets = [];
+let scannedTickets = [];
+
+// Firebase config (replace with yours)
+const firebaseConfig = {
+  apiKey: "AIzaSyDZEYlgMrAJCDrAD8_HQs1erZ8FRcM_jrc",
+  authDomain: "tu-talent-show-scanner.firebaseapp.com",
+  databaseURL: "https://tu-talent-show-scanner-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "tu-talent-show-scanner",
+  storageBucket: "tu-talent-show-scanner.firebasestorage.app",
+  messagingSenderId: "726798515881",
+  appId: "1:726798515881:web:c911e861726155dc1133b8"
+};
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+// Load CSV of ticket numbers
+document.getElementById('fileInput').addEventListener('change', function(e){
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = function(e){
+        const text = e.target.result;
+        validTickets = text.split(/\r?\n/).map(t => t.trim()).filter(t => t);
+        alert('Loaded ' + validTickets.length + ' tickets!');
+    }
+    reader.readAsText(file);
+});
+
+// Update Firebase on scan
+function markScannedFirebase(ticketID){
+    const ref = database.ref('scanned/' + ticketID);
+    ref.set(true);
+}
+
+// Check if already scanned in Firebase
+function checkFirebase(ticketID, callback){
+    const ref = database.ref('scanned/' + ticketID);
+    ref.get().then((snapshot) => {
+        if(snapshot.exists()){
+            callback(true);
+        } else {
+            callback(false);
+        }
+    });
+}
+
+// Scan QR code
+function onScanSuccess(decodedText, decodedResult) {
+    const resultDiv = document.getElementById('result');
+
+    if(!validTickets.includes(decodedText)){
+        resultDiv.textContent = "❌ Invalid Ticket";
+        resultDiv.className = "invalid";
+        return;
+    }
+
+    // Check Firebase for duplicates
+    checkFirebase(decodedText, (alreadyScanned) => {
+        if(alreadyScanned){
+            resultDiv.textContent = "❌ Already Scanned";
+            resultDiv.className = "invalid";
+            return;
+        }
+        // Mark as scanned
+        markScannedFirebase(decodedText);
+        resultDiv.textContent = "✅ Valid Ticket";
+        resultDiv.className = "valid";
+    });
+}
+
+// Initialize the QR scanner
+var html5QrcodeScanner = new Html5QrcodeScanner(
+    "reader", { fps: 10, qrbox: 250 });
+html5QrcodeScanner.render(onScanSuccess);
+</script>
+</body>
+</html>
